@@ -2250,7 +2250,7 @@ export class SyncEngine {
 			for (const p of fresh) {
 				if (opts.isCancelled?.()) return results;
 				const id = p.id.replace(/-/g, "");
-				results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" ? { folder: this.settings.dataSourceFolder ?? "99-Sync-Test" } : {}) }));
+				results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" && p.parent.data_source_id ? { folder: await this.dataSourceFolderFor(p.parent.data_source_id, run) } : {}) }));
 			}
 		}
 		for (const c of run.conflicts) if (!results.some((r) => r.path === c && r.status === "conflict")) results.push({ status: "conflict", path: c });
