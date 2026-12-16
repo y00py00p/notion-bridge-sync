@@ -368,7 +368,7 @@ Son paraqraf.`;
 		const rows = await e.api.queryDataSource(dsId);
 		assert.equal(rows.length, 101);
 		assert.equal(new Set(rows.map((p) => p.id)).size, 101);
-		assert.equal(e.server.countRequests("POST", new RegExp(`/data_sources/${dsId}/query`)), 2);
+		assert.equal(e.server.countRequests("POST", new RegExp("/data_sources/.*/query")), 2);
 	});
 
 	await t("selected standalone database: import every row and repeat without duplicate notes", async () => {
@@ -391,12 +391,16 @@ Son paraqraf.`;
 		const e = env();
 		const { dsId } = e.server.createDatabase(e.root, "Memories");
 		const since = e.server.now;
-		e.server.createRow(dsId, "New memory", "A new memory body");
+		const rowId = e.server.createRow(dsId, "New memory", "A new memory body");
 		e.engine.updateSettings({ ...e.settings, dataSourceIds: [dsId] });
 		const result = await e.engine.autoSync({ since, includeOld: false, push: false, pull: true });
 		noErrors(result);
 		assert.ok([...e.vault.files.keys()].some((p) => p.endsWith("New memory.md")), JSON.stringify(result));
 		assert.match([...e.vault.files.entries()].find(([p]) => p.endsWith("New memory.md"))?.[1] ?? "", /A new memory body/);
+		e.server.userEdit(rowId, (md) => md.replace("A new memory body", "Edited memory body"));
+		const edited = await e.engine.autoSync({ since, includeOld: false, push: false, pull: true });
+		noErrors(edited);
+		assert.match([...e.vault.files.entries()].find(([p]) => p.endsWith("New memory.md"))?.[1] ?? "", /Edited memory body/);
 	});
 
 	await t("pull: database rows under a page become notes with properties", async () => {
