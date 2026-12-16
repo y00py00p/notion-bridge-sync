@@ -2047,7 +2047,7 @@ export class SyncEngine {
 		const id = extractNotionId(dataSourceId);
 		if (!id) return [{ status: "error", message: "Invalid Notion data source ID." }];
 		this.ui.log(`Listing rows in selected Notion database ${id}…`);
-		const rows = await this.api.queryDataSource(id);
+		const rows: NotionPage[] = await this.api.queryDataSource(id);
 		const active = rows.filter((p) => !p.in_trash && !p.archived);
 		this.ui.log(`Found ${active.length} active database row(s).`);
 		return this.pullMany(active.map((p) => p.id), { ...opts, folder: opts.folder ?? this.settings.dataSourceFolder ?? "99-Sync-Test" });
