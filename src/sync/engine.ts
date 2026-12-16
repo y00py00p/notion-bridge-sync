@@ -110,6 +110,8 @@ export interface EngineSettings {
 	/** New notes: ask each time, mirror the folder structure, or always use one page. */
 	newNoteTarget: "ask" | "auto" | "fixed";
 	newNoteParentId: string;
+	/** Explicitly selected data sources included in automatic pull. */
+	dataSourceIds?: string[];
 }
 
 export type ResultStatus = "pushed" | "created" | "pulled" | "merged" | "unchanged" | "linked" | "skipped" | "conflict" | "error";
@@ -1994,9 +1996,17 @@ export class SyncEngine {
 		run.bulk = true;
 		this.ui.log("Listing Notion pages…");
 		const pages = await this.api.searchAll("page", (n) => opts.onProgress?.(0, n, `listing ${n}`));
-		const ids = new Set(pages.map((p) => p.id.replace(/-/g, "")));
+		for (const dsId of this.settings.dataSourceIds ?? []) {
+			try {
+				pages.push(...(await this.api.queryDataSource(dsId)).filter((p) => !p.in_trash && !p.archived));
+			} catch (e) {
+				this.ui.log(`Could not list selected database ${dsId}: ${(e as Error).message}`);
+			}
+		}
+		const uniquePages = [...new Map(pages.map((p) => [p.id.replace(/-/g, ""), p])).values()];
+		const ids = new Set(uniquePages.map((p) => p.id.replace(/-/g, "")));
 		const hasChildren = new Set<string>();
-		for (const p of pages) {
+		for (const p of uniquePages) {
 			run.pages.set(p.id.replace(/-/g, ""), p);
 			if (p.parent?.page_id) hasChildren.add(p.parent.page_id.replace(/-/g, ""));
 		}
@@ -2006,7 +2016,7 @@ export class SyncEngine {
 			if (!pid || !ids.has(pid) || guard > 30) return 0;
 			return 1 + depthOf(run.pages.get(pid)!, guard + 1);
 		};
-		const ordered = [...pages].sort((a, b) => depthOf(a) - depthOf(b));
+		const ordered = [...uniquePages].sort((a, b) => depthOf(a) - depthOf(b));
 		const results: SyncResult[] = [];
 		let done = 0;
 		for (const p of ordered) {
@@ -2028,6 +2038,17 @@ export class SyncEngine {
 		}
 		opts.onProgress?.(done, ordered.length, "");
 		return results;
+	}
+
+	/** Import every row from one explicitly selected Notion database/data source. */
+	async pullDataSource(dataSourceId: string, opts: BulkOptions = {}): Promise<SyncResult[]> {
+		const id = extractNotionId(dataSourceId);
+		if (!id) return [{ status: "error", message: "Invalid Notion data source ID." }];
+		this.ui.log(`Listing rows in selected Notion database ${id}…`);
+		const rows = await this.api.queryDataSource(id);
+		const active = rows.filter((p) => !p.in_trash && !p.archived);
+		this.ui.log(`Found ${active.length} active database row(s).`);
+		return this.pullMany(active.map((p) => p.id), opts);
 	}
 
 	/**
@@ -2137,6 +2158,20 @@ export class SyncEngine {
 		const results: SyncResult[] = [];
 		const pages = await this.api.searchAll("page");
 		const byId = new Map(pages.filter((p) => !p.in_trash && !p.archived).map((p) => [p.id.replace(/-/g, ""), p]));
+		// Page search omits database rows. Query only data sources explicitly selected by the user.
+		for (const dsId of this.settings.dataSourceIds ?? []) {
+			try {
+				const rows = await this.api.queryDataSource(dsId);
+				for (const row of rows) {
+					if (row.in_trash || row.archived) continue;
+					const id = row.id.replace(/-/g, "");
+					byId.set(id, row);
+					run.pages.set(id, row);
+				}
+			} catch (e) {
+				this.ui.log(`Could not sync selected database ${dsId}: ${(e as Error).message}`);
+			}
+		}
 		for (const p of byId.values()) run.pages.set(p.id.replace(/-/g, ""), p);
 		const busyNote = (path: string) => {
 			// Do not fight with typing: skip notes edited in the last 20 s while open.

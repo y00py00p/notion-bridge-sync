@@ -1,4 +1,4 @@
-import { App, MarkdownView, Menu, Notice, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, normalizePath, requireApiVersion } from "obsidian";
+import { App, FuzzySuggestModal, MarkdownView, Menu, Notice, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, normalizePath, requireApiVersion } from "obsidian";
 import { extractNotionId, hash, notionPageUrl } from "./core/util";
 import { setLanguage, t } from "./i18n";
 import { NotionApi, pageTitle } from "./notion/api";
@@ -11,6 +11,20 @@ import { ConfirmModal, ConflictModal, FolderSuggestModal, LogModal, NotionPathHe
 import { OVERVIEW_VIEW, OverviewView } from "./ui/overview";
 
 const SECRET_ID = "notion-bridge-token";
+
+type DataSourceOption = { id: string; title?: string };
+
+class DataSourcePickerModal extends FuzzySuggestModal<DataSourceOption> {
+	constructor(app: App, private sources: { id: string; title?: { plain_text: string }[] }[], private choose: (source: DataSourceOption) => void) {
+		super(app);
+		this.setPlaceholder("Search accessible Notion databases…");
+	}
+	getItems(): DataSourceOption[] {
+		return this.sources.map((s) => ({ id: s.id, title: (s.title ?? []).map((x) => x.plain_text).join("") || "Untitled database" }));
+	}
+	getItemText(item: DataSourceOption): string { return item.title ?? item.id; }
+	onChooseItem(item: DataSourceOption): void { this.choose(item); }
+}
 
 export default class NotionBridgePlugin extends Plugin {
 	settings!: BridgeSettings;
@@ -118,6 +132,7 @@ export default class NotionBridgePlugin extends Plugin {
 			linkInFrontmatter: st.linkInFrontmatter,
 			newNoteTarget: st.newNoteTarget,
 			newNoteParentId: st.newNoteParentId,
+			dataSourceIds: st.dataSourceIds ?? [],
 		};
 	}
 
@@ -483,6 +498,48 @@ export default class NotionBridgePlugin extends Plugin {
 		);
 	}
 
+	async selectDataSource(): Promise<void> {
+		if (!this.ready()) return;
+		try {
+			const sources = (await this.api.searchAll("data_source")) as unknown as { id: string; title?: { plain_text: string }[] }[];
+			if (!sources.length) {
+				new Notice("No accessible Notion databases were found. Check the integration's database access.");
+				return;
+			}
+			new DataSourcePickerModal(this.app, sources, async (source) => {
+				const ids = new Set(this.settings.dataSourceIds ?? []);
+				ids.add(source.id.replace(/-/g, ""));
+				this.settings.dataSourceIds = [...ids];
+				await this.saveSettings();
+				new Notice(`Selected database: ${source.title || "Untitled"}`);
+			}).open();
+		} catch (e) {
+			new Notice(`Could not list Notion databases: ${(e as Error).message}`, 8000);
+		}
+	}
+
+	async pullSelectedDataSources(): Promise<void> {
+		if (!this.ready()) return;
+		const ids = this.settings.dataSourceIds ?? [];
+		if (!ids.length) {
+			new Notice("Select your Memories database in plugin settings first.");
+			return;
+		}
+		await this.bulk("Importing selected Notion database rows", async (m) => {
+			const all: SyncResult[] = [];
+			for (const id of ids) {
+				if (m.cancelled) break;
+				const rows = await this.engine.pullDataSource(id, {
+					conflictPolicy: this.settings.bulkPolicy,
+					onProgress: (d, n, label) => m.update(d, n, label),
+					isCancelled: () => m.cancelled,
+				});
+				all.push(...rows);
+			}
+			return all;
+		});
+	}
+
 	async pullWorkspace(): Promise<void> {
 		if (!this.ready()) return;
 		const policy = await this.confirm(t().confirmWorkspace, true);
@@ -606,6 +663,7 @@ export default class NotionBridgePlugin extends Plugin {
 		this.addCommand({ id: "push-vault", name: s.cmdPushVault, icon: "upload-cloud", callback: () => void this.pushVault() });
 		this.addCommand({ id: "pull-pages", name: s.cmdPullPages, icon: "download-cloud", callback: () => this.pickAndPull() });
 		this.addCommand({ id: "pull-workspace", name: s.cmdPullWorkspace, icon: "download-cloud", callback: () => void this.pullWorkspace() });
+		this.addCommand({ id: "pull-selected-databases", name: "Pull selected database rows", icon: "database", callback: () => void this.pullSelectedDataSources() });
 		this.addCommand({ id: "link-existing", name: s.cmdLinkExisting, icon: "link", callback: () => void this.linkExisting() });
 		this.addCommand({ id: "open-in-notion", name: s.cmdOpenInNotion, icon: "external-link", checkCallback: withFile((f) => this.openInNotion(f)) });
 		this.addCommand({ id: "status-current", name: s.cmdStatus, icon: "info", checkCallback: withFile((f) => this.showStatus(f)) });
@@ -802,6 +860,16 @@ class BridgeSettingTab extends PluginSettingTab {
 		if (p.settings.newNoteTarget === "fixed") pageSetting(s.sNewNotePage, "", "newNoteParentId");
 		this.toggle(s.sFolderNotes, s.sFolderNotesDesc, "folderNotes");
 		this.toggle(s.sSubpages, s.sSubpagesDesc, "subpageLinks");
+
+		new Setting(containerEl).setName("Notion databases").setHeading();
+		new Setting(containerEl)
+			.setName("Selected databases")
+			.setDesc(p.settings.dataSourceIds.length ? `${p.settings.dataSourceIds.length} database(s) selected. Their rows are included in automatic pull.` : "No databases selected. Add your Memories database to mirror its rows into Obsidian.")
+			.addButton((b) => b.setButtonText("Select database").onClick(() => void p.selectDataSource()));
+		if (p.settings.dataSourceIds.length) {
+			new Setting(containerEl).setName("Import selected database rows now").setDesc("Imports every row from selected databases using the plugin's normal conflict protections.")
+				.addButton((b) => b.setButtonText("Import rows").setCta().onClick(() => void p.pullSelectedDataSources()));
+		}
 
 		new Setting(containerEl).setName(s.sAutoHead).setHeading();
 		new Setting(containerEl)
