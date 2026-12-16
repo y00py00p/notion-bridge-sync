@@ -869,7 +869,7 @@ class BridgeSettingTab extends PluginSettingTab {
 			.setName("Selected databases")
 			.setDesc(p.settings.dataSourceIds.length ? `${p.settings.dataSourceIds.length} database(s) selected. Their rows are included in automatic pull.` : "No databases selected. Add your Memories database to mirror its rows into Obsidian.")
 			.addButton((b) => b.setButtonText("Select database").onClick(() => void p.selectDataSource()))
-			.addButton((b) => b.setButtonText("Clear selection").setWarning().onClick(async () => {
+			.addButton((b) => b.setButtonText("Clear selection").onClick(async () => {
 				p.settings.dataSourceIds = [];
 				await p.saveSettings();
 				this.display();
