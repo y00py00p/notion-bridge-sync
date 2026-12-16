@@ -134,6 +134,7 @@ export default class NotionBridgePlugin extends Plugin {
 			newNoteParentId: st.newNoteParentId,
 			dataSourceIds: st.dataSourceIds ?? [],
 			dataSourceFolder: st.dataSourceFolder || "99-Sync-Test",
+			dataSourceFolders: st.dataSourceFolders ?? {},
 		};
 	}
 
@@ -221,6 +222,7 @@ export default class NotionBridgePlugin extends Plugin {
 		const data = (await this.loadData()) as Partial<BridgeSettings> | null;
 		this.settings = { ...DEFAULT_SETTINGS, ...(data ?? {}) };
 		this.settings.links = { pages: { ...(this.settings.links?.pages ?? {}) }, folders: { ...(this.settings.links?.folders ?? {}) } };
+		this.settings.dataSourceFolders = { ...(this.settings.dataSourceFolders ?? {}) };
 	}
 
 	async saveSettings(): Promise<void> {
@@ -880,7 +882,25 @@ class BridgeSettingTab extends PluginSettingTab {
 				await p.saveSettings();
 			}));
 		if (p.settings.dataSourceIds.length) {
-			new Setting(containerEl).setName("Import selected database rows now").setDesc("Imports every row from selected databases using the plugin's normal conflict protections.")
+			for (const rawId of p.settings.dataSourceIds) {
+				const id = rawId.replace(/-/g, "");
+				const setting = new Setting(containerEl)
+					.setName(`Folder for database ${id.slice(0, 8)}`)
+					.setDesc("Default destinations: Memories → 01-Memories; Documents → 02-Documents. You can override each folder here.");
+				void p.api.getDataSource(id).then((ds) => {
+					const title = (ds.title ?? []).map((part) => part.plain_text).join("") || "Database";
+					setting.setName(`Folder for ${title}`);
+				}).catch(() => undefined);
+				setting.addText((tx) => tx
+					.setPlaceholder("Automatic folder based on database name")
+					.setValue(p.settings.dataSourceFolders[id] ?? "")
+					.onChange(async (value) => {
+						if (value.trim()) p.settings.dataSourceFolders[id] = value.trim();
+						else delete p.settings.dataSourceFolders[id];
+						await p.saveSettings();
+					}));
+			}
+			new Setting(containerEl).setName("Import selected database rows now").setDesc("Imports every row from selected databases into that database's configured folder.")
 				.addButton((b) => b.setButtonText("Import rows").setCta().onClick(() => void p.pullSelectedDataSources()));
 		}
 
