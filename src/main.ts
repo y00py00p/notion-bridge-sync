@@ -133,6 +133,7 @@ export default class NotionBridgePlugin extends Plugin {
 			newNoteTarget: st.newNoteTarget,
 			newNoteParentId: st.newNoteParentId,
 			dataSourceIds: st.dataSourceIds ?? [],
+			dataSourceFolder: st.dataSourceFolder || "99-Sync-Test",
 		};
 	}
 
@@ -870,6 +871,11 @@ class BridgeSettingTab extends PluginSettingTab {
 				p.settings.dataSourceIds = [];
 				await p.saveSettings();
 				this.display();
+			}));
+		new Setting(containerEl).setName("Database import folder").setDesc("New database rows are first imported here for a safe review.")
+			.addText((tx) => tx.setValue(p.settings.dataSourceFolder || "99-Sync-Test").onChange(async (v) => {
+				p.settings.dataSourceFolder = v.trim() || "99-Sync-Test";
+				await p.saveSettings();
 			}));
 		if (p.settings.dataSourceIds.length) {
 			new Setting(containerEl).setName("Import selected database rows now").setDesc("Imports every row from selected databases using the plugin's normal conflict protections.")

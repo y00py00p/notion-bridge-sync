@@ -372,15 +372,15 @@ Son paraqraf.`;
 	});
 
 	await t("selected standalone database: import every row and repeat without duplicate notes", async () => {
-		const e = env();
+		const e = env({ settings: { dataSourceFolder: "99-Sync-Test" } });
 		const { dsId } = e.server.createDatabase(e.root, "Memories");
 		e.server.createRow(dsId, "Memory one", "First memory");
 		e.server.createRow(dsId, "Memory two", "Second memory");
 		const first = await e.engine.pullDataSource(dsId);
 		noErrors(first);
 		assert.equal(first.filter((r) => r.status === "pulled").length, 2, JSON.stringify(first));
-		assert.ok([...e.vault.files.keys()].some((p) => p.endsWith("Memory one.md")));
-		assert.ok([...e.vault.files.keys()].some((p) => p.endsWith("Memory two.md")));
+		assert.ok([...e.vault.files.keys()].some((p) => p.startsWith("99-Sync-Test/") && p.endsWith("Memory one.md")));
+		assert.ok([...e.vault.files.keys()].some((p) => p.startsWith("99-Sync-Test/") && p.endsWith("Memory two.md")));
 		const second = await e.engine.pullDataSource(dsId);
 		noErrors(second);
 		assert.equal(second.filter((r) => r.status === "pulled").length, 0, JSON.stringify(second));
@@ -388,14 +388,14 @@ Son paraqraf.`;
 	});
 
 	await t("auto: selected standalone database rows are discovered and new rows pulled", async () => {
-		const e = env();
+		const e = env({ settings: { dataSourceFolder: "99-Sync-Test" } });
 		const { dsId } = e.server.createDatabase(e.root, "Memories");
 		const since = e.server.now;
 		const rowId = e.server.createRow(dsId, "New memory", "A new memory body");
 		e.engine.updateSettings({ ...e.settings, dataSourceIds: [dsId] });
 		const result = await e.engine.autoSync({ since, includeOld: false, push: false, pull: true });
 		noErrors(result);
-		assert.ok([...e.vault.files.keys()].some((p) => p.endsWith("New memory.md")), JSON.stringify(result));
+		assert.ok([...e.vault.files.keys()].some((p) => p.startsWith("99-Sync-Test/") && p.endsWith("New memory.md")), JSON.stringify(result));
 		assert.match([...e.vault.files.entries()].find(([p]) => p.endsWith("New memory.md"))?.[1] ?? "", /A new memory body/);
 		e.server.userEdit(rowId, (md) => md.replace("A new memory body", "Edited memory body"));
 		const edited = await e.engine.autoSync({ since, includeOld: false, push: false, pull: true });

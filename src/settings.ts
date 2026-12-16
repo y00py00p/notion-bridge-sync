@@ -33,6 +33,8 @@ export interface BridgeSettings {
 	autoSyncAll: boolean;
 	/** Explicitly selected Notion data sources mirrored into the vault. */
 	dataSourceIds: string[];
+	/** Safe initial destination for selected database rows. */
+	dataSourceFolder: string;
 	autoPush: boolean;
 	autoPull: boolean;
 	/** Note ↔ page links (kept here so notes stay free of extra properties). */
@@ -69,6 +71,7 @@ export const DEFAULT_SETTINGS: BridgeSettings = {
 	autoSyncSince: 0,
 	autoSyncAll: false,
 	dataSourceIds: [],
+	dataSourceFolder: "99-Sync-Test",
 	autoPush: true,
 	autoPull: true,
 	links: { pages: {}, folders: {} },

@@ -112,6 +112,8 @@ export interface EngineSettings {
 	newNoteParentId: string;
 	/** Explicitly selected data sources included in automatic pull. */
 	dataSourceIds?: string[];
+	/** Dedicated vault folder for imported rows from selected data sources. */
+	dataSourceFolder?: string;
 }
 
 export type ResultStatus = "pushed" | "created" | "pulled" | "merged" | "unchanged" | "linked" | "skipped" | "conflict" | "error";
@@ -2033,7 +2035,7 @@ export class SyncEngine {
 					continue;
 				}
 			}
-			results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id) }));
+			results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" ? { folder: this.settings.dataSourceFolder ?? "99-Sync-Test" } : {}) }));
 			done++;
 		}
 		opts.onProgress?.(done, ordered.length, "");
@@ -2048,7 +2050,7 @@ export class SyncEngine {
 		const rows = await this.api.queryDataSource(id);
 		const active = rows.filter((p) => !p.in_trash && !p.archived);
 		this.ui.log(`Found ${active.length} active database row(s).`);
-		return this.pullMany(active.map((p) => p.id), opts);
+		return this.pullMany(active.map((p) => p.id), { ...opts, folder: opts.folder ?? this.settings.dataSourceFolder ?? "99-Sync-Test" });
 	}
 
 	/**
@@ -2232,7 +2234,7 @@ export class SyncEngine {
 			for (const p of fresh) {
 				if (opts.isCancelled?.()) return results;
 				const id = p.id.replace(/-/g, "");
-				results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id) }));
+				results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" ? { folder: this.settings.dataSourceFolder ?? "99-Sync-Test" } : {}) }));
 			}
 		}
 		for (const c of run.conflicts) if (!results.some((r) => r.path === c && r.status === "conflict")) results.push({ status: "conflict", path: c });
