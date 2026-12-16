@@ -361,6 +361,16 @@ Son paraqraf.`;
 		assert.equal((await e.engine.push("Yeni ad.md")).status, "unchanged");
 	});
 
+	await t("selected database API query paginates beyond Notion's 100-row page size", async () => {
+		const e = env();
+		const { dsId } = e.server.createDatabase(e.root, "Large memories");
+		for (let i = 0; i < 101; i++) e.server.createRow(dsId, `Memory ${i + 1}`, "");
+		const rows = await e.api.queryDataSource(dsId);
+		assert.equal(rows.length, 101);
+		assert.equal(new Set(rows.map((p) => p.id)).size, 101);
+		assert.equal(e.server.countRequests("POST", new RegExp(`/data_sources/${dsId}/query`)), 2);
+	});
+
 	await t("selected standalone database: import every row and repeat without duplicate notes", async () => {
 		const e = env();
 		const { dsId } = e.server.createDatabase(e.root, "Memories");
