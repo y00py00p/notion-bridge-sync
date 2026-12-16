@@ -2050,9 +2050,7 @@ export class SyncEngine {
 		const rows: NotionPage[] = await this.api.queryDataSource(id);
 		const active = rows.filter((p) => !p.in_trash && !p.archived);
 		this.ui.log(`Found ${active.length} active database row(s).`);
-		// Keep the folder fallback local to this method; TS-ESLint reports the inferred options object as an error type.
-		// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the values are constrained by BulkOptions and EngineSettings.
-		return this.pullMany(active.map((p) => p.id), { ...opts, folder: opts.folder ?? this.settings.dataSourceFolder ?? "99-Sync-Test" });
+		return this.pullMany(active.map((p) => p.id), { ...opts, folder: this.settings.dataSourceFolder ?? "99-Sync-Test" });
 	}
 
 	/**
