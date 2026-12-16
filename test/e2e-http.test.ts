@@ -361,6 +361,48 @@ Son paraqraf.`;
 		assert.equal((await e.engine.push("Yeni ad.md")).status, "unchanged");
 	});
 
+	await t("selected database API query paginates beyond Notion's 100-row page size", async () => {
+		const e = env();
+		const { dsId } = e.server.createDatabase(e.root, "Large memories");
+		for (let i = 0; i < 101; i++) e.server.createRow(dsId, `Memory ${i + 1}`, "");
+		const rows = await e.api.queryDataSource(dsId);
+		assert.equal(rows.length, 101);
+		assert.equal(new Set(rows.map((p) => p.id)).size, 101);
+		assert.equal(e.server.countRequests("POST", new RegExp("/data_sources/.*/query")), 2);
+	});
+
+	await t("selected standalone database: import every row and repeat without duplicate notes", async () => {
+		const e = env({ settings: { dataSourceFolder: "99-Sync-Test" } });
+		const { dsId } = e.server.createDatabase(e.root, "Memories");
+		e.server.createRow(dsId, "Memory one", "First memory");
+		e.server.createRow(dsId, "Memory two", "Second memory");
+		const first = await e.engine.pullDataSource(dsId);
+		noErrors(first);
+		assert.equal(first.filter((r) => r.status === "pulled").length, 2, JSON.stringify(first));
+		assert.ok([...e.vault.files.keys()].some((p) => p.startsWith("99-Sync-Test/") && p.endsWith("Memory one.md")));
+		assert.ok([...e.vault.files.keys()].some((p) => p.startsWith("99-Sync-Test/") && p.endsWith("Memory two.md")));
+		const second = await e.engine.pullDataSource(dsId);
+		noErrors(second);
+		assert.equal(second.filter((r) => r.status === "pulled").length, 0, JSON.stringify(second));
+		assert.equal([...e.vault.files.keys()].filter((p) => /Memory (one|two)\.md$/.test(p)).length, 2);
+	});
+
+	await t("auto: selected standalone database rows are discovered and new rows pulled", async () => {
+		const e = env({ settings: { dataSourceFolder: "99-Sync-Test" } });
+		const { dsId } = e.server.createDatabase(e.root, "Memories");
+		const since = e.server.now;
+		const rowId = e.server.createRow(dsId, "New memory", "A new memory body");
+		e.engine.updateSettings({ ...e.settings, dataSourceIds: [dsId] });
+		const result = await e.engine.autoSync({ since, includeOld: false, push: false, pull: true });
+		noErrors(result);
+		assert.ok([...e.vault.files.keys()].some((p) => p.startsWith("99-Sync-Test/") && p.endsWith("New memory.md")), JSON.stringify(result));
+		assert.match([...e.vault.files.entries()].find(([p]) => p.endsWith("New memory.md"))?.[1] ?? "", /A new memory body/);
+		e.server.userEdit(rowId, (md) => md.replace("A new memory body", "Edited memory body"));
+		const edited = await e.engine.autoSync({ since, includeOld: false, push: false, pull: true });
+		noErrors(edited);
+		assert.match([...e.vault.files.entries()].find(([p]) => p.endsWith("New memory.md"))?.[1] ?? "", /Edited memory body/);
+	});
+
 	await t("pull: database rows under a page become notes with properties", async () => {
 		const e = env();
 		const par = e.server.userCreatePage(e.root, "Layihə", "layihə");
