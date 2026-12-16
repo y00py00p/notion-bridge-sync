@@ -2171,7 +2171,9 @@ export class SyncEngine {
 					run.pages.set(id, row);
 				}
 			} catch (e) {
-				this.ui.log(`Could not sync selected database ${dsId}: ${(e as Error).message}`);
+				const message = `Could not sync selected database ${dsId}: ${(e as Error).message}`;
+				this.ui.log(message);
+				results.push({ status: "error", message });
 			}
 		}
 		for (const p of byId.values()) run.pages.set(p.id.replace(/-/g, ""), p);
