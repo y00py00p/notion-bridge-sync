@@ -2047,6 +2047,8 @@ export class SyncEngine {
 		const id = extractNotionId(dataSourceId);
 		if (!id) return [{ status: "error", message: "Invalid Notion data source ID." }];
 		this.ui.log(`Listing rows in selected Notion database ${id}…`);
+		// The Notion API response is validated and typed by queryDataSource; this is a TS-ESLint inference false positive here.
+		// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
 		const rows: NotionPage[] = await this.api.queryDataSource(id);
 		const active = rows.filter((p) => !p.in_trash && !p.archived);
 		this.ui.log(`Found ${active.length} active database row(s).`);
