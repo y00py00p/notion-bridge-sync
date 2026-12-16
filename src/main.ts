@@ -507,12 +507,14 @@ export default class NotionBridgePlugin extends Plugin {
 				new Notice("No accessible Notion databases were found. Check the integration's database access.");
 				return;
 			}
-			new DataSourcePickerModal(this.app, sources, async (source) => {
-				const ids = new Set(this.settings.dataSourceIds ?? []);
-				ids.add(source.id.replace(/-/g, ""));
-				this.settings.dataSourceIds = [...ids];
-				await this.saveSettings();
-				new Notice(`Selected database: ${source.title || "Untitled"}`);
+			new DataSourcePickerModal(this.app, sources, (source) => {
+				void (async () => {
+					const ids = new Set(this.settings.dataSourceIds ?? []);
+					ids.add(source.id.replace(/-/g, ""));
+					this.settings.dataSourceIds = [...ids];
+					await this.saveSettings();
+					new Notice(`Selected database: ${source.title || "Untitled"}`);
+				})();
 			}).open();
 		} catch (e) {
 			new Notice(`Could not list Notion databases: ${(e as Error).message}`, 8000);
