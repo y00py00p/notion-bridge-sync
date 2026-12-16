@@ -114,6 +114,7 @@ export interface EngineSettings {
 	dataSourceIds?: string[];
 	/** Dedicated vault folder for imported rows from selected data sources. */
 	dataSourceFolder?: string;
+	dataSourceFolders?: Record<string, string>;
 }
 
 export type ResultStatus = "pushed" | "created" | "pulled" | "merged" | "unchanged" | "linked" | "skipped" | "conflict" | "error";
@@ -1883,6 +1884,18 @@ export class SyncEngine {
 		return info;
 	}
 
+	/** Resolve a selected database's dedicated vault destination. */
+	private async dataSourceFolderFor(dataSourceId: string, run: RunCtx): Promise<string> {
+		const id = dataSourceId.replace(/-/g, "");
+		const configured = this.settings.dataSourceFolders?.[id]?.trim();
+		if (configured) return configured.replace(/^\/+|\/+$/g, "");
+		const info = await this.dataSourceInfo(run, id, null);
+		const title = info.title.toLowerCase();
+		if (title.includes("memor")) return "01-Memories";
+		if (title.includes("document")) return "02-Documents";
+		return this.settings.dataSourceFolder || "99-Sync-Test";
+	}
+
 	// ------------------------------------------------------------ bulk
 
 	/** Push many notes (selection, folder or the whole vault). */
@@ -2035,7 +2048,7 @@ export class SyncEngine {
 					continue;
 				}
 			}
-			results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" ? { folder: this.settings.dataSourceFolder ?? "99-Sync-Test" } : {}) }));
+			results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" && p.parent.data_source_id ? { folder: await this.dataSourceFolderFor(p.parent.data_source_id, run) } : {}) }));
 			done++;
 		}
 		opts.onProgress?.(done, ordered.length, "");
@@ -2050,7 +2063,8 @@ export class SyncEngine {
 		const rows: NotionPage[] = await this.api.queryDataSource(id);
 		const active = rows.filter((p) => !p.in_trash && !p.archived);
 		this.ui.log(`Found ${active.length} active database row(s).`);
-		return this.pullMany(active.map((p) => p.id), { ...opts, folder: this.settings.dataSourceFolder ?? "99-Sync-Test" });
+		const folder = await this.dataSourceFolderFor(id, this.newRun(opts));
+		return this.pullMany(active.map((p) => p.id), { ...opts, folder });
 	}
 
 	/**
@@ -2236,7 +2250,7 @@ export class SyncEngine {
 			for (const p of fresh) {
 				if (opts.isCancelled?.()) return results;
 				const id = p.id.replace(/-/g, "");
-				results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" ? { folder: this.settings.dataSourceFolder ?? "99-Sync-Test" } : {}) }));
+				results.push(await this.pull(id, run, { knownHasChildren: hasChildren.has(id), ...(p.parent?.type === "data_source_id" && p.parent.data_source_id ? { folder: await this.dataSourceFolderFor(p.parent.data_source_id, run) } : {}) }));
 			}
 		}
 		for (const c of run.conflicts) if (!results.some((r) => r.path === c && r.status === "conflict")) results.push({ status: "conflict", path: c });

@@ -35,6 +35,8 @@ export interface BridgeSettings {
 	dataSourceIds: string[];
 	/** Safe initial destination for selected database rows. */
 	dataSourceFolder: string;
+	/** Optional destination folder per selected Notion data source. */
+	dataSourceFolders: Record<string, string>;
 	autoPush: boolean;
 	autoPull: boolean;
 	/** Note ↔ page links (kept here so notes stay free of extra properties). */
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: BridgeSettings = {
 	autoSyncAll: false,
 	dataSourceIds: [],
 	dataSourceFolder: "99-Sync-Test",
+	dataSourceFolders: {},
 	autoPush: true,
 	autoPull: true,
 	links: { pages: {}, folders: {} },
